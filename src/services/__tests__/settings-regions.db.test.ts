@@ -51,6 +51,20 @@ describe("categories", () => {
       changes: { categories: { from: ["Glass"], to: ["Glass", "Wood"] } },
     });
   });
+
+  it("strips control characters and null bytes from imported/added/removed categories", async () => {
+    const { result } = await asAdmin(() => categories.setCategories([" Tax\u0000 ", "\u0000\u0007", "audit\u001B"]));
+    expect(result).toEqual(["Audit", "Tax"]);
+
+    const added = await asAdmin(() => categories.addCategory("  wood\u0000work\n "));
+    expect(added.result).toEqual(["Audit", "Tax", "Woodwork"]);
+
+    await expect(asAdmin(() => categories.addCategory("tax\u0000"))).rejects.toMatchObject({ status: 409 });
+    await expect(asAdmin(() => categories.addCategory("\u0000\u001F"))).rejects.toMatchObject({ status: 400 });
+
+    const removed = await asAdmin(() => categories.removeCategory("wood\u0000work"));
+    expect(removed.result).toEqual(["Audit", "Tax"]);
+  });
 });
 
 describe("settings", () => {
@@ -69,6 +83,11 @@ describe("settings", () => {
     const result = await settingsSvc.setRegions(["guntur Region", "hyderabad East"]);
     expect(result).toEqual(["Guntur Region", "Hyderabad East"]);
     expect(await settingsSvc.getRegions()).toEqual(["Guntur Region", "Hyderabad East"]);
+  });
+
+  it("strips control characters from configured regions", async () => {
+    const result = await settingsSvc.setRegions([" guntur\u0000 Region ", "\u0000\u0007"]);
+    expect(result).toEqual(["Guntur Region"]);
   });
 });
 
@@ -95,7 +114,15 @@ describe("regions", () => {
     await asAdmin(() => regionsSvc.createRegion({ name: "Guntur Region" }));
     await expect(asAdmin(() => regionsSvc.createRegion({ name: "guntur region" }))).rejects.toMatchObject({ status: 409 });
     await expect(asAdmin(() => regionsSvc.createRegion({ name: "  " }))).rejects.toMatchObject({ status: 400 });
+    await expect(asAdmin(() => regionsSvc.createRegion({ name: "\u0000\u001F" }))).rejects.toMatchObject({ status: 400 });
     await expect(asAdmin(() => regionsSvc.createRegion({ name: "X", status: "Maybe" }))).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("strips control characters when creating and updating regions", async () => {
+    const { result: created } = await asAdmin(() => regionsSvc.createRegion({ name: "  Vijayawada\u0000 Region\n" }));
+    await asAdmin(() => regionsSvc.updateRegion(created.id, { name: "Guntur\u0000 North\u007F" }));
+    const list = await regionsSvc.listRegions();
+    expect(list.map((r) => r.name)).toContain("Guntur North");
   });
 
   it("audits update and delete with before/after", async () => {
