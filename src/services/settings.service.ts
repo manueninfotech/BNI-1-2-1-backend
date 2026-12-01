@@ -1,6 +1,7 @@
 import { readSetting, writeSetting } from "../repositories/settings.repo.js";
 import { ApiError } from "../middleware/errors.js";
 import { MAX_PERSONS_PER_TABLE } from "../domain/roundClock.js";
+import { stripControlChars } from "../domain/sanitizeLabel.js";
 
 export const DEFAULT_AUTO_LOGOUT_HOURS = 5;
 
@@ -104,9 +105,10 @@ function cleanList(list: unknown, fallback: string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const e of list) {
-    const raw = String(e ?? "").trim();
-    const s = raw ? capitalizeFirst(raw) : "";
-    if (!s || seen.has(s.toLowerCase())) continue;
+    const clean = stripControlChars(e);
+    if (!clean || clean.length > 100) continue;
+    const s = capitalizeFirst(clean);
+    if (seen.has(s.toLowerCase())) continue;
     seen.add(s.toLowerCase());
     out.push(s);
   }

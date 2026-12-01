@@ -1,6 +1,7 @@
 import { asc, eq, sql } from "drizzle-orm";
 import { pgdb } from "../db/client.js";
 import { conclaves, regions, users } from "../db/schema.js";
+import { stripControlChars } from "../domain/sanitizeLabel.js";
 import { audit } from "../audit/audit.service.js";
 import { ApiError } from "../middleware/errors.js";
 
@@ -25,7 +26,7 @@ export interface RegionView {
 }
 
 function cleanName(v: unknown): string {
-  const name = String(v ?? "").trim();
+  const name = stripControlChars(v);
   if (!name) throw ApiError.badRequest("Region name is required.");
   if (name.length > 100) throw ApiError.badRequest("Region name is too long (max 100 characters).");
   return name;
